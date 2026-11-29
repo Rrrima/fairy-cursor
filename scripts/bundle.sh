@@ -98,13 +98,17 @@ if [ "$MODE" = "--release" ]; then
   codesign --verify --strict --deep "$APP"
 
   rm -f "$ZIP"
-  ditto -c -k --keepParent "$APP" "$ZIP"
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
   echo "notarizing (usually a few minutes)..."
   xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$APP"
-  # zip again so the download carries the stapled ticket and opens offline too
+  # zip again so the download carries the stapled ticket and opens offline too.
+  # --norsrc --noextattr: without them ditto adds a "._name" file beside every file to carry its
+  # finder metadata. archive utility folds those back in, but any other unzipper leaves them
+  # inside the app, the signature no longer matches, and macos says it can't verify the app.
   rm -f "$ZIP"
-  ditto -c -k --keepParent "$APP" "$ZIP"
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
+  if unzip -l "$ZIP" | grep -qE '(^|/)\._|__MACOSX'; then echo "zip carries ._ metadata files" >&2; exit 1; fi
   spctl --assess --type execute "$APP" && echo "gatekeeper: accepted"
   echo "release: $ZIP"
   exit 0
@@ -118,7 +122,7 @@ if [ "$MODE" = "--zip" ]; then
   sign_app "$STAGE/Fairy Cursor.app" - no --timestamp=none 2>/dev/null
   codesign --verify --strict --deep "$STAGE/Fairy Cursor.app"
   rm -f "$ZIP"
-  ditto -c -k --keepParent "$STAGE/Fairy Cursor.app" "$ZIP"
+  ditto -c -k --norsrc --noextattr --keepParent "$STAGE/Fairy Cursor.app" "$ZIP"
   rm -rf "$STAGE"
   # and keep the local copy on the stable local identity (see below)
   if security find-certificate -c "Fairy Cursor Local Signing" >/dev/null 2>&1; then
