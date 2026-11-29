@@ -21,6 +21,12 @@ touch "$OUT/.nojekyll"
 # shellcheck disable=SC2086
 gh release download $TAG --pattern fairy-cursor.zip --dir "$OUT"
 
+# the download link carries the zip's own fingerprint, so its address changes whenever the file
+# does: a browser can't hand back an older zip it saved under the same address.
+STAMP=$(shasum -a 256 "$OUT/fairy-cursor.zip" | cut -c1-12)
+sed -i '' "s|fairy-cursor\.zip\"|fairy-cursor.zip?v=$STAMP\"|g" "$OUT/index.html"
+grep -q "fairy-cursor.zip?v=$STAMP" "$OUT/index.html" || { echo "download link was not stamped" >&2; exit 1; }
+
 # the update feed: this release, downloaded from github (a url that never changes under an
 # installed copy mid-update), with the release's notes as what the update window shows.
 RELEASE=$(gh release view $TAG --json tagName -q .tagName)
