@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Fairy Cursor</title>
+    <item>
+      <title>0.6.0</title>
+      <pubDate>Wed, 30 Dec 2026 03:16:13 +0000</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+<style>body{font:13px -apple-system,sans-serif;line-height:1.5;color:#1d1d1f}code{font:12px ui-monospace,Menlo,monospace;background:#f2f2f5;border-radius:4px;padding:1px 4px}ul{padding-left:18px}li{margin:4px 0}</style>
+<p>you choose what to record, and recordings made with macOS's own tool are kept.</p>
+<ul>
+<li><b>record an area</b>: <code>⌘⇧6</code> now asks what to record. drag over a part of the screen to record just that, or click (or press <code>return</code>) for the whole screen. <code>esc</code> calls it off</li>
+<li><b>zoom past it</b>: <code>⌥</code> + scroll zooms in, and out past the area you chose to take in more of the screen. hold <code>⌥</code> to move the view anywhere, and tap <code>⌥</code> twice to go back to your area</li>
+<li><b>macOS recordings are kept</b>: a recording made with macOS's own <code>⇧⌘5</code> while fairy cursor was open used to be deleted. it is now saved where you keep captures (the desktop, unless you changed it), and a save location you pick in <code>⇧⌘5</code> → options is remembered</li>
+</ul>
+<p>already on 0.5.0? menu bar → <code>check for updates…</code></p>
+      ]]></description>
+      <enclosure url="https://github.com/Rrrima/fairy-cursor/releases/download/v0.6.0/fairy-cursor.zip" sparkle:edSignature="TwzhEODZpinHNnjh3wHpW7CI/mFxvIT4Ad7PCAoOIahSklt4+5Udrc+10ONMsZLI7IVpJkG63IC1JztmNNNCDA==" length="4283533" type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
