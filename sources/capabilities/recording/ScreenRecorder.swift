@@ -5,8 +5,9 @@ import FairyKit
 import Foundation
 import ScreenCaptureKit
 
-/// Records one display to a .mov, showing only the `RecordingViewport` area of each frame: the
-/// output is that area scaled to fill the video, so shrinking it with ⌥ + scroll zooms in.
+/// Records a display, or one chosen part of it, to a .mov, showing only the `RecordingViewport`
+/// area of each frame: the output is that area scaled to fill the video, so shrinking it with
+/// ⌥ + scroll zooms in.
 ///
 /// ScreenCaptureKit delivers frames only when the screen changes, so a still screen would freeze
 /// the zoom mid-animation. Instead the latest captured frame is kept and a steady 60 Hz clock
@@ -38,6 +39,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var latestFrame: CVPixelBuffer?
     private var viewport: RecordingViewport?
     private var displayScale: CGFloat = 2
+    /// The whole display (global points): captured frames cover all of it, whatever is recorded.
+    private var displayBounds = CGRect.zero
     private var outputSize = CGSize.zero
     private var startTime: CFTimeInterval = 0
     private var lastTick: CFTimeInterval = 0
@@ -60,7 +63,9 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     // MARK: - Start / stop
 
-    func start(displayID: CGDirectDisplayID, excludingWindowIDs: [CGWindowID], sound: RecordingSound, to url: URL) async throws -> RecordingSound {
+    /// `area` is the part of the display to record (global points, top-left origin); nil records
+    /// all of it. Zooming happens inside that area, and it is what a reset goes back to.
+    func start(displayID: CGDirectDisplayID, area: CGRect? = nil, excludingWindowIDs: [CGWindowID], sound: RecordingSound, to url: URL) async throws -> RecordingSound {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
         let excluded = content.windows.filter { excludingWindowIDs.contains($0.windowID) }
@@ -70,11 +75,9 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         let scale = CGFloat(filter.pointPixelScale)
         let captureSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
 
-        // Output: the display's shape, at most 3840 wide (and even, as encoders require).
-        let longest = max(bounds.width, bounds.height) * scale
-        let fit = min(1, 3840 / longest)
-        let out = CGSize(width: (bounds.width * scale * fit / 2).rounded() * 2,
-                         height: (bounds.height * scale * fit / 2).rounded() * 2)
+        // Output: the recorded area's shape (see `RecordingArea.videoSize`).
+        let home = area.map { $0.intersection(bounds) }.flatMap { $0.isEmpty ? nil : $0 } ?? bounds
+        let out = RecordingArea.videoSize(for: home.size, scale: scale)
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let settings: [String: Any] = [
@@ -122,13 +125,14 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             self.pausedTotal = 0
             self.soundAfter = .greatestFiniteMagnitude
             self.stream = stream
-            self.viewport = RecordingViewport(display: bounds)
+            self.viewport = RecordingViewport(display: bounds, home: home)
             self.displayScale = scale
+            self.displayBounds = bounds
             self.outputSize = out
             self.outputURL = url
             self.latestFrame = nil
             self.framesWritten = 0
-            self.setArea(bounds)
+            self.setArea(home)
         }
         var listening = sound
         do {
@@ -288,7 +292,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         queue.async { self.viewport?.zoom(by: amount) }
     }
 
-    /// Double-tap ⌥: ease back out to the whole display.
+    /// Double-tap ⌥: ease back out to the whole recorded area.
     func resetZoom() {
         queue.async { self.viewport?.reset() }
     }
@@ -374,7 +378,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         // Area → pixels of the captured frame (Core Image's origin is bottom-left).
         let source = CIImage(cvPixelBuffer: frame)
         let h = source.extent.height
-        let local = area.offsetBy(dx: -viewport.display.minX, dy: -viewport.display.minY)
+        let local = area.offsetBy(dx: -displayBounds.minX, dy: -displayBounds.minY)
         let crop = CGRect(x: local.minX * displayScale, y: h - local.maxY * displayScale,
                           width: local.width * displayScale, height: local.height * displayScale)
         let sx = outputSize.width / crop.width

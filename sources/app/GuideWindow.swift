@@ -40,9 +40,9 @@ struct GuideStep: Identifiable {
         }
         if recording {
             steps.append(GuideStep(id: "record", name: "Record", keys: ["⌘", "⇧", "6"],
-                                   line: "records the screen your cursor is on. press it again to stop, and your cursor carries the video.",
+                                   line: "drag over what to record, or click for the whole screen. press it again to stop, and your cursor carries the video.",
                                    scene: .record,
-                                   more: [(["⌥", "scroll"], "zoom"), (["⌥", "⌥"], "whole screen"),
+                                   more: [(["⌥", "scroll"], "zoom"), (["⌥", "⌥"], "back to your area"),
                                           (["⌘", "⇧", "7"], "pen"), (["⌘", "⇧", "8"], "highlighter"),
                                           (["⌘", "⇧", "9"], "sound")]))
         }

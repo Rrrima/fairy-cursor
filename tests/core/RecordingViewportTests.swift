@@ -106,4 +106,51 @@ final class RecordingViewportTests: XCTestCase {
         XCTAssertEqual(v.area.minX, left.minX, accuracy: 0.5)
         XCTAssertEqual(v.area.minY, left.minY, accuracy: 0.5)
     }
+
+    // MARK: - A chosen part of the display
+
+    private let screen = CGRect(x: 0, y: 0, width: 1800, height: 1200)
+    private let chosen = CGRect(x: 400, y: 300, width: 600, height: 300)
+
+    func testItStartsOnWhatWasChosen() {
+        let v = RecordingViewport(display: screen, home: chosen)
+        XCTAssertEqual(v.area, chosen)
+    }
+
+    func testZoomingOutTakesInMoreOfTheScreenInTheChosenShape() {
+        var v = RecordingViewport(display: screen, home: chosen)
+        v.zoom(by: -10)
+        settle(&v, cursor: .zero, following: false, seconds: 6)
+        // 2:1, as wide as the display allows.
+        XCTAssertEqual(v.area.width, 1800, accuracy: 0.5)
+        XCTAssertEqual(v.area.height, 900, accuracy: 0.5)
+        XCTAssertTrue(screen.insetBy(dx: -0.5, dy: -0.5).contains(v.area))
+    }
+
+    func testHoldingOptionMovesTheViewBeyondWhatWasChosen() {
+        var v = RecordingViewport(display: screen, home: chosen)
+        settle(&v, cursor: CGPoint(x: 1500, y: 1000), seconds: 6)
+        XCTAssertEqual(v.area.midX, 1500, accuracy: 1)
+        XCTAssertEqual(v.area.midY, 1000, accuracy: 1)
+        // And never off the display.
+        settle(&v, cursor: CGPoint(x: 5000, y: 5000), seconds: 6)
+        XCTAssertEqual(v.area.maxX, 1800, accuracy: 0.5)
+        XCTAssertEqual(v.area.maxY, 1200, accuracy: 0.5)
+    }
+
+    func testResetReturnsToExactlyWhatWasChosen() {
+        var v = RecordingViewport(display: screen, home: chosen)
+        v.zoom(by: -0.5)
+        settle(&v, cursor: CGPoint(x: 1500, y: 1000), seconds: 6)
+        v.reset()
+        settle(&v, cursor: CGPoint(x: 1500, y: 1000), following: false, seconds: 6)
+        XCTAssertEqual(v.area, chosen)
+    }
+
+    func testTheWholeDisplayCannotZoomOut() {
+        var v = RecordingViewport(display: screen)
+        v.zoom(by: -5)
+        settle(&v, cursor: .zero, following: false, seconds: 6)
+        XCTAssertEqual(v.area, screen)
+    }
 }
