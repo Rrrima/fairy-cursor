@@ -3,9 +3,10 @@ import AVFoundation
 import FairyCore
 import FairyKit
 
-/// ⌘⇧6 records the display under the cursor to a .mov in the captures folder. While recording,
-/// ⌥ + scroll zooms the video in and out, holding ⌥ moves the zoomed view with the cursor, and
-/// the cursor is drawn larger. ⌘⇧7 and ⌘⇧8 turn the cursor into a pen or a highlighter that
+/// ⌘⇧6 asks what to record: drag over a part of the screen, or click (or press return) for the
+/// whole screen the cursor is on. That goes to a .mov in the captures folder. While recording,
+/// ⌥ + scroll zooms the video in and out, holding ⌥ moves the zoomed view with the cursor, two
+/// taps of ⌥ go back to what was chosen, and the cursor is drawn larger. ⌘⇧7 and ⌘⇧8 turn the cursor into a pen or a highlighter that
 /// draws on screen, in the video. When it stops, the fairy picks the video up like a screenshot:
 /// double-click a text box to share it.
 ///
@@ -16,17 +17,19 @@ public final class RecordingCapability: Capability {
     public static let manifest = CapabilityManifest(
         id: "fairy.screen-recording",
         name: "Screen Recording",
-        summary: "\(RecordingInput.shortcutLabel) to record. ⌥ + scroll zooms, hold ⌥ to move the view, tap ⌥ twice for the whole screen, \(RecordingInput.penLabel) / \(RecordingInput.highlighterLabel) to draw, \(RecordingInput.soundLabel) for sound.",
+        summary: "\(RecordingInput.shortcutLabel) then drag to record part of the screen. ⌥ + scroll zooms, hold ⌥ to move the view, tap ⌥ twice to go back to your area, \(RecordingInput.penLabel) / \(RecordingInput.highlighterLabel) to draw, \(RecordingInput.soundLabel) for sound.",
         permissions: [.screenRecording, .accessibility],
         shortcuts: [RecordingInput.shortcutLabel, RecordingInput.penLabel, RecordingInput.highlighterLabel, RecordingInput.soundLabel]
     )
 
-    private enum State { case idle, starting, recording, stopping }
+    private enum State { case idle, choosing, starting, recording, stopping }
 
     private weak var host: FairyHost?
     private var input: RecordingInput?
     private var recorder: ScreenRecorder?
     private var frame: RecordingFrame?
+    /// Up between ⌘⇧6 and the recording: where the area to record is dragged out.
+    private var picker: AreaPicker?
     private var ink: InkOverlay?
     private var state: State = .idle
     /// What the recording listens to. Chosen in the sound panel, remembered between recordings.
@@ -48,9 +51,11 @@ public final class RecordingCapability: Capability {
         input.onSoundKey = { [weak self] key in self?.frame?.soundKey(key) }
         input.onResetZoom = { [weak self] in
             self?.recorder?.resetZoom()
-            FairyLog.write("⌥⌥ — back to the whole screen")
+            FairyLog.write("⌥⌥ — back to the chosen area")
         }
         input.isRecording = { [weak self] in self?.state == .recording }
+        input.isChoosingArea = { [weak self] in self?.state == .choosing }
+        input.onAreaKey = { [weak self] key in self?.picker?.key(key) }
         input.onInkKey = { [weak self] key in self?.ink?.press(key) ?? false }
         input.onOptionChanged = { [weak self] down in
             guard let recorder = self?.recorder else { return }
@@ -65,6 +70,7 @@ public final class RecordingCapability: Capability {
 
     public func deactivate() {
         // Switched off or quitting mid-recording: finish the file rather than lose it.
+        if state == .choosing { stopChoosing() }
         if state != .idle { finish(waitForFile: true) }
         CursorScale.restore()
         input?.stop()
@@ -75,12 +81,13 @@ public final class RecordingCapability: Capability {
     public func menuItems() -> [NSMenuItem] {
         let title: String
         switch state {
-        case .idle: title = "Record Screen (\(RecordingInput.shortcutLabel))"
+        case .idle: title = "Record Screen… (\(RecordingInput.shortcutLabel))"
+        case .choosing: title = "Cancel Recording (esc)"
         case .starting: title = "Starting Recording…"
         case .recording: title = "Stop Recording (\(RecordingInput.shortcutLabel))"
         case .stopping: title = "Saving Recording…"
         }
-        var items: [NSMenuItem] = [ActionMenuItem(title, enabled: state == .idle || state == .recording) { [weak self] in self?.toggle() }]
+        var items: [NSMenuItem] = [ActionMenuItem(title, enabled: state == .idle || state == .choosing || state == .recording) { [weak self] in self?.toggle() }]
         if state == .recording, let ink = ink {
             for (tool, label) in [(InkTool.pen, "Pen (\(RecordingInput.penLabel))"), (.highlighter, "Highlighter (\(RecordingInput.highlighterLabel))")] {
                 let item = ActionMenuItem(label) { [weak ink] in _ = ink?.press(tool == .pen ? .pen : .highlighter) }
@@ -96,23 +103,52 @@ public final class RecordingCapability: Capability {
 
     private func toggle() {
         switch state {
-        case .idle: begin()
+        case .idle: choose()
+        case .choosing: stopChoosing()
         case .recording: finish(waitForFile: false)
         case .starting, .stopping: break
         }
     }
 
-    private func begin() {
+    // MARK: - Choosing what to record
+
+    /// ⌘⇧6: nothing is recorded yet. First, which part of the screen.
+    private func choose() {
         guard let host = host else { return }
         guard Permissions.screenRecording else {
             Permissions.openScreenRecordingSettings()
             return
         }
-        // Record the display the cursor is on.
-        let mouse = CGEvent(source: nil)?.location ?? .zero
-        var displayID: CGDirectDisplayID = CGMainDisplayID()
-        var count: UInt32 = 0
-        CGGetDisplaysWithPoint(mouse, 1, &displayID, &count)
+        state = .choosing
+        // The crosshair has the pointer: the fairy steps aside, and a drag isn't a shake.
+        host.setCaptureUIVisible(true, owner: areaOwner)
+        let picker = AreaPicker()
+        picker.onChosen = { [weak self] displayID, area in
+            guard let self = self, self.state == .choosing else { return }
+            self.stopChoosing()
+            self.begin(displayID: displayID, area: area)
+        }
+        picker.onCancelled = { [weak self] in
+            FairyLog.write("recording called off before it started")
+            self?.stopChoosing()
+        }
+        picker.show()
+        self.picker = picker
+        FairyLog.write("choosing what to record")
+    }
+
+    private func stopChoosing() {
+        picker?.close()
+        picker = nil
+        host?.setCaptureUIVisible(false, owner: areaOwner)
+        if state == .choosing { state = .idle }
+    }
+
+    private var areaOwner: String { id + ".area" }
+
+    /// Record `area` of the display (global points), or all of it.
+    private func begin(displayID: CGDirectDisplayID, area: CGRect?) {
+        guard let host = host else { return }
 
         let folder = host.capturesFolder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -134,13 +170,18 @@ public final class RecordingCapability: Capability {
         }
         self.recorder = recorder
         self.frame = frame
-        frame.show(area: { [weak recorder] in recorder?.currentArea ?? .zero })
+        // Until the recorder is running, the outline waits on what was chosen.
+        let chosen = area ?? CGDisplayBounds(displayID)
+        frame.show(area: { [weak recorder] in
+            let now = recorder?.currentArea ?? .zero
+            return now.isEmpty ? chosen : now
+        })
         let windowID = frame.windowID
-        FairyLog.write("recording display \(displayID) → \(url.lastPathComponent)")
+        FairyLog.write("recording display \(displayID), \(area.map { "area \($0)" } ?? "all of it") → \(url.lastPathComponent)")
 
         Task { @MainActor in
             do {
-                let listening = try await recorder.start(displayID: displayID, excludingWindowIDs: [windowID], sound: sound, to: url)
+                let listening = try await recorder.start(displayID: displayID, area: area, excludingWindowIDs: [windowID], sound: sound, to: url)
                 guard self.state == .starting else { return }
                 self.sound = listening
                 self.frame?.setSound(listening)

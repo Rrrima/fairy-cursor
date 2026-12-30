@@ -285,7 +285,7 @@ struct GuideScene {
     }
 
     /// ⌘⇧6: a blue outline shows what's in the video. It zooms in around the cursor, the pen
-    /// draws on screen, and two taps of ⌥ bring the whole screen back.
+    /// draws on screen, and two taps of ⌥ bring back everything that was chosen.
     static let record = GuideScene(duration: 7.4) { t in
         let whole = CGRect(x: 22, y: 20, width: 396, height: 176)
         let close = CGRect(x: 22, y: 32, width: 252, height: 252 * 176 / 396)

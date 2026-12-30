@@ -55,10 +55,10 @@ dropped one by accident? menu bar → restore last screenshot. your notes are un
 
 ## record your screen
 
-- `⌘ ⇧ 6` starts recording the screen your cursor is on. press it again to stop
-- while recording, hold `⌥` and scroll to zoom in and out
-- hold `⌥` and move the cursor to move the zoomed view with it. let go and the view stays put
-- tap `⌥` twice to go back to the whole screen
+- `⌘ ⇧ 6`, then drag over the part of the screen to record. click (or press `return`) for the whole screen your cursor is on, `esc` to cancel. press `⌘ ⇧ 6` again to stop
+- while recording, hold `⌥` and scroll to zoom in, or out past the area you chose to take in more of the screen
+- hold `⌥` and move the cursor to move the view with it, anywhere on the screen. let go and the view stays put
+- tap `⌥` twice to go back to the area you chose
 - the cursor gets bigger while you record, and goes back when you stop
 - `⌘ ⇧ 7` turns the cursor into a pen, `⌘ ⇧ 8` into a highlighter. press the other one to switch, the same one again to go back to the cursor. the ink is in the video
 - while drawing: `⌘ Z` takes back the last stroke, `⌫` clears the screen, `esc` puts the pen down (and the ink fades away)

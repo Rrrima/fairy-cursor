@@ -3,10 +3,11 @@ import CoreGraphics
 import FairyCore
 
 /// The keyboard and wheel input that drives screen recording, taken before other apps see it:
-///   - ⌘⇧6 starts or stops a recording (macOS assigns it to "screenshot of the Touch Bar", which
-///     does nothing on Macs without one; this tap sees it first and keeps it);
+///   - ⌘⇧6 asks what to record, and stops a recording (macOS assigns it to "screenshot of the
+///     Touch Bar", which does nothing on Macs without one; this tap sees it first and keeps it);
+///   - while the area is being chosen, return takes the whole screen and esc calls it off;
 ///   - while recording, ⌥ + scroll zooms the recorded area, and the scroll never reaches the app
-///     underneath; a double-tap of ⌥ goes back to the whole screen.
+///     underneath; a double-tap of ⌥ goes back to the area that was chosen.
 /// Needs Accessibility, like the rest of the fairy. Runs on the main run loop.
 @MainActor
 final class RecordingInput {
@@ -20,7 +21,7 @@ final class RecordingInput {
     var onOptionChanged: (Bool) -> Void = { _ in }
     /// A pen key while recording. Returns whether it was used; unused keys go on to the app.
     var onInkKey: (InkKey) -> Bool = { _ in false }
-    /// ⌥ was tapped twice quickly while recording: show the whole screen again.
+    /// ⌥ was tapped twice quickly while recording: show the whole chosen area again.
     var onResetZoom: () -> Void = {}
     /// ⌘⇧9 while recording: open the sound panel (or close it and carry on).
     var onSoundShortcut: () -> Void = {}
@@ -28,6 +29,10 @@ final class RecordingInput {
     var isChoosingSound: () -> Bool = { false }
     /// A key for the sound panel.
     var onSoundKey: (SoundKey) -> Void = { _ in }
+    /// Whether the area to record is being chosen: it then gets return and esc.
+    var isChoosingArea: () -> Bool = { false }
+    /// A key for the area picker.
+    var onAreaKey: (AreaKey) -> Void = { _ in }
     private var optionDown = false
     /// When ⌥ last went down on its own (0: nothing to pair a second tap with).
     private var lastOptionTap: CFTimeInterval = 0
@@ -130,6 +135,18 @@ final class RecordingInput {
                 if !repeated { onToggle() }
                 return false
             }
+            if isChoosingArea() {
+                guard !command, !shift, !otherModifiers else { return true }
+                let key: AreaKey?
+                switch code {
+                case 36, 76: key = .wholeScreen   // return, enter
+                case 53: key = .cancel            // esc
+                default: key = nil
+                }
+                guard let key = key else { return true }
+                if !repeated { onAreaKey(key) }
+                return false
+            }
             guard isRecording(), !otherModifiers else { return true }
             if command, shift, code == Self.soundKeyCode {
                 if !repeated { onSoundShortcut() }
@@ -211,4 +228,9 @@ private func recordingInputCallback(proxy: CGEventTapProxy, type: CGEventType, e
 /// What the keyboard can do in the sound panel.
 enum SoundKey {
     case computer, microphone, previous, next, done
+}
+
+/// What the keyboard can do while the area to record is being chosen.
+enum AreaKey {
+    case wholeScreen, cancel
 }
